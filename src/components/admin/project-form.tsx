@@ -127,14 +127,23 @@ export function ProjectForm({ mode, awal = null }: ProjectFormProps) {
     }
 
     try {
-      const hasil = await simpanProyekAction({
-        id: mode === "ubah" && awal ? awal.id : undefined,
-        values,
-        gambar: gambarBaru,
-      });
+      const formData = new FormData();
+      formData.append(
+        "payload",
+        JSON.stringify({
+          id: mode === "ubah" && awal ? awal.id : undefined,
+          values,
+        }),
+      );
+      if (gambarBaru) {
+        formData.append("gambar", gambarBaru);
+      }
+
+      const hasil = await simpanProyekAction(formData);
 
       if (!hasil.ok) {
         setGalat(hasil.message);
+        window.scrollTo({ top: 0, behavior: "smooth" });
         return;
       }
 
@@ -142,6 +151,7 @@ export function ProjectForm({ mode, awal = null }: ProjectFormProps) {
       router.refresh();
     } catch {
       setGalat("Proyek belum tersimpan. Periksa koneksi lalu coba lagi.");
+      window.scrollTo({ top: 0, behavior: "smooth" });
     }
   }
 

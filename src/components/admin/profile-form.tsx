@@ -133,13 +133,17 @@ export function ProfileForm({ profil }: ProfileFormProps) {
     }
 
     try {
-      const hasil = await simpanProfilAction({
-        values,
-        foto: fotoBaru,
-      });
+      const formData = new FormData();
+      formData.append("payload", JSON.stringify(values));
+      if (fotoBaru) {
+        formData.append("foto", fotoBaru);
+      }
+
+      const hasil = await simpanProfilAction(formData);
 
       if (!hasil.ok) {
         setGalat(hasil.message);
+        window.scrollTo({ top: 0, behavior: "smooth" });
         return;
       }
 
@@ -150,9 +154,11 @@ export function ProfileForm({ profil }: ProfileFormProps) {
       setFotoBaru(null);
       setKunciInputFoto((nilai) => nilai + 1);
       setSukses(hasil.message ?? "Perubahan tersimpan.");
+      window.scrollTo({ top: 0, behavior: "smooth" });
       router.refresh();
     } catch {
       setGalat("Perubahan belum tersimpan. Periksa koneksi lalu coba lagi.");
+      window.scrollTo({ top: 0, behavior: "smooth" });
     }
   }
 

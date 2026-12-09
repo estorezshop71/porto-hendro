@@ -21,8 +21,37 @@ const batasUkuran: Record<FolderUnggah, number> = {
   cv: 5 * 1024 * 1024,
 };
 
-function blobSiap(): boolean {
-  return Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim());
+type BlobAuthOptions = {
+  token?: string;
+  storeId?: string;
+};
+
+function cariEnvSuffix(suffix: string): string | undefined {
+  for (const [kunci, nilai] of Object.entries(process.env)) {
+    if (kunci.endsWith(suffix) && nilai?.trim()) {
+      return nilai.trim();
+    }
+  }
+  return undefined;
+}
+
+function opsiVercelBlob(): BlobAuthOptions | null {
+  const token =
+    process.env.BLOB_READ_WRITE_TOKEN?.trim() ||
+    cariEnvSuffix("_READ_WRITE_TOKEN");
+
+  if (token) {
+    return { token };
+  }
+
+  const storeId =
+    process.env.BLOB_STORE_ID?.trim() || cariEnvSuffix("_STORE_ID");
+
+  if (storeId && (process.env.VERCEL_OIDC_TOKEN?.trim() || process.env.VERCEL)) {
+    return { storeId };
+  }
+
+  return null;
 }
 
 function validasiBerkas(file: File, folder: FolderUnggah): void {
@@ -69,26 +98,29 @@ export async function unggahBerkas(
     folder,
   )}`;
   const isi = Buffer.from(await file.arrayBuffer());
+  const opsiBlob = opsiVercelBlob();
 
-  if (blobSiap()) {
+  if (opsiBlob) {
     try {
       const blob = await put(kunci, isi, {
         access: "public",
         contentType: file.type || "application/octet-stream",
         addRandomSuffix: false,
+        ...opsiBlob,
       });
 
       return blob.url;
-    } catch {
+    } catch (error) {
+      console.error("Vercel Blob upload error:", error);
       throw new Error(
-        "File gagal diunggah ke Vercel Blob. Periksa konfigurasi BLOB_READ_WRITE_TOKEN.",
+        "File gagal diunggah ke Vercel Blob. Periksa koneksi store Blob di proyek Vercel.",
       );
     }
   }
 
   if (process.env.NODE_ENV === "production") {
     throw new Error(
-      "Penyimpanan file belum dikonfigurasi. Hubungkan Vercel Blob (BLOB_READ_WRITE_TOKEN).",
+      "Penyimpanan file belum terhubung ke Vercel Blob. Hubungkan Blob Store di tab Storage Vercel lalu Redeploy.",
     );
   }
 
@@ -107,8 +139,9 @@ export async function hapusBerkas(
   }
 
   try {
-    if (blobSiap() && adalahUrlVercelBlob(url)) {
-      await del(url);
+    const opsiBlob = opsiVercelBlob();
+    if (opsiBlob && adalahUrlVercelBlob(url)) {
+      await del(url, opsiBlob);
       return;
     }
 

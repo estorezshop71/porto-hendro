@@ -77,7 +77,9 @@ export function CvManager({ cv }: CvManagerProps) {
     setSukses(null);
 
     try {
-      const hasil = await simpanCvAction(file);
+      const formData = new FormData();
+      formData.append("file", file);
+      const hasil = await simpanCvAction(formData);
 
       if (!hasil.ok) {
         setGalat(hasil.message);

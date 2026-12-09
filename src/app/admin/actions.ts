@@ -25,8 +25,6 @@ import {
   proyekFormSchema,
   type PendidikanFormValues,
   type PengalamanFormValues,
-  type ProfilFormValues,
-  type ProyekFormValues,
 } from "@/lib/validation";
 import { platformKeys } from "@/lib/site-data";
 
@@ -78,23 +76,35 @@ async function slugUnik(judul: string, id?: number): Promise<string> {
   return kandidat;
 }
 
-export async function simpanProfilAction(input: {
-  values: ProfilFormValues;
-  foto: File | null;
-}): Promise<HasilAksi & { fotoUrl?: string | null }> {
+export async function simpanProfilAction(
+  formData: FormData,
+): Promise<HasilAksi & { fotoUrl?: string | null }> {
   await wajibAdmin();
 
-  const hasil = profilFormSchema.safeParse(input.values);
+  const mentah = formData.get("payload");
+  let values: unknown;
+
+  try {
+    values = typeof mentah === "string" ? JSON.parse(mentah) : null;
+  } catch {
+    return { ok: false, message: "Format data profil tidak valid." };
+  }
+
+  const hasil = profilFormSchema.safeParse(values);
   if (!hasil.success) {
     return { ok: false, message: pesanValidasi(hasil) };
   }
 
-  const profilLama = input.foto ? await getProfil().catch(() => null) : null;
+  const entriFoto = formData.get("foto");
+  const foto =
+    entriFoto instanceof File && entriFoto.size > 0 ? entriFoto : null;
+
+  const profilLama = foto ? await getProfil().catch(() => null) : null;
   let fotoUrl: string | null = null;
 
-  if (input.foto) {
+  if (foto) {
     try {
-      fotoUrl = await unggahBerkas(input.foto, "profil");
+      fotoUrl = await unggahBerkas(foto, "profil");
     } catch (error) {
       return { ok: false, message: pesanBerkas(error) };
     }
@@ -389,23 +399,35 @@ export async function hapusPengalamanAction(id: number): Promise<HasilAksi> {
   return { ok: true, message: "Data pengalaman dihapus." };
 }
 
-export async function simpanProyekAction(input: {
-  id?: number;
-  values: ProyekFormValues;
-  gambar: File | null;
-}): Promise<HasilAksi & { id?: number }> {
+export async function simpanProyekAction(
+  formData: FormData,
+): Promise<HasilAksi & { id?: number }> {
   await wajibAdmin();
 
-  const hasil = proyekFormSchema.safeParse(input.values);
+  const mentah = formData.get("payload");
+  let parsed: { id?: number; values?: unknown } | null = null;
+
+  try {
+    parsed = typeof mentah === "string" ? JSON.parse(mentah) : null;
+  } catch {
+    return { ok: false, message: "Format data proyek tidak valid." };
+  }
+
+  const hasil = proyekFormSchema.safeParse(parsed?.values);
   if (!hasil.success) {
     return { ok: false, message: pesanValidasi(hasil) };
   }
 
-  const sedangUbah = typeof input.id === "number";
+  const idInput = parsed?.id;
+  const sedangUbah = typeof idInput === "number";
 
-  if (sedangUbah && (!Number.isInteger(input.id) || input.id! <= 0)) {
+  if (sedangUbah && (!Number.isInteger(idInput) || idInput <= 0)) {
     return { ok: false, message: "Proyek tidak ditemukan." };
   }
+
+  const entriGambar = formData.get("gambar");
+  const gambar =
+    entriGambar instanceof File && entriGambar.size > 0 ? entriGambar : null;
 
   let proyekLama: typeof proyek.$inferSelect | undefined;
 
@@ -413,7 +435,7 @@ export async function simpanProyekAction(input: {
     const [baris] = await db
       .select()
       .from(proyek)
-      .where(eq(proyek.id, input.id!))
+      .where(eq(proyek.id, idInput))
       .limit(1);
     proyekLama = baris;
 
@@ -422,15 +444,15 @@ export async function simpanProyekAction(input: {
     }
   }
 
-  if (!sedangUbah && !input.gambar) {
+  if (!sedangUbah && !gambar) {
     return { ok: false, message: "Gambar sampul wajib diunggah." };
   }
 
   let gambarUrl = proyekLama?.gambarUrl ?? null;
 
-  if (input.gambar) {
+  if (gambar) {
     try {
-      gambarUrl = await unggahBerkas(input.gambar, "proyek");
+      gambarUrl = await unggahBerkas(gambar, "proyek");
     } catch (error) {
       return { ok: false, message: pesanBerkas(error) };
     }
@@ -441,7 +463,7 @@ export async function simpanProyekAction(input: {
   }
 
   const [slug, judulEn, ringkasanEn, deskripsiEn] = await Promise.all([
-    slugUnik(hasil.data.judul, input.id),
+    slugUnik(hasil.data.judul, idInput),
     resolveTeksInggris(hasil.data.judul, hasil.data.judulEn, 100),
     resolveTeksInggris(hasil.data.ringkasan, hasil.data.ringkasanEn, 160),
     resolveTeksInggris(hasil.data.deskripsi, hasil.data.deskripsiEn, 5000),
@@ -467,9 +489,9 @@ export async function simpanProyekAction(input: {
           tautanProyek: tautan,
           updatedAt: new Date(),
         })
-        .where(eq(proyek.id, input.id!));
+        .where(eq(proyek.id, idInput));
 
-      if (input.gambar && proyekLama?.gambarUrl) {
+      if (gambar && proyekLama?.gambarUrl) {
         await hapusBerkas(proyekLama.gambarUrl);
       }
     } else {
@@ -497,14 +519,14 @@ export async function simpanProyekAction(input: {
       return { ok: true, message: "Proyek ditambahkan.", id: baru.id };
     }
   } catch (error) {
-    if (input.gambar && gambarUrl) {
+    if (gambar && gambarUrl) {
       await hapusBerkas(gambarUrl);
     }
     return galatDatabase(error);
   }
 
   segarkanPublik();
-  return { ok: true, message: "Proyek diperbarui.", id: input.id };
+  return { ok: true, message: "Proyek diperbarui.", id: idInput };
 }
 
 export async function hapusProyekAction(id: number): Promise<HasilAksi> {
@@ -533,9 +555,15 @@ export async function hapusProyekAction(id: number): Promise<HasilAksi> {
   return { ok: true, message: "Proyek dihapus dari daftar." };
 }
 
-export async function simpanCvAction(file: File): Promise<HasilAksi> {
+export async function simpanCvAction(formData: FormData): Promise<HasilAksi> {
   await wajibAdmin();
 
+  const entriFile = formData.get("file");
+  if (!(entriFile instanceof File) || entriFile.size === 0) {
+    return { ok: false, message: "Pilih file PDF terlebih dahulu." };
+  }
+
+  const file = entriFile;
   const [cvLama] = await db.select().from(cv).where(eq(cv.id, 1)).limit(1);
   let fileUrl: string;
 
