@@ -54,6 +54,10 @@ export const auth = betterAuth({
         window: 15 * 60,
         max: 5,
       },
+      "/change-password": {
+        window: 15 * 60,
+        max: 5,
+      },
     },
   },
   advanced: {

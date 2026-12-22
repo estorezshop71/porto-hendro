@@ -244,12 +244,44 @@ export const masukFormSchema = z.object({
   kataSandi: z.string().min(8, "Kata sandi minimal 8 karakter"),
 });
 
+export const gantiSandiFormSchema = z
+  .object({
+    kataSandiLama: z.string().min(1, "Kata sandi saat ini wajib diisi"),
+    kataSandiBaru: z
+      .string()
+      .min(8, "Kata sandi baru minimal 8 karakter")
+      .max(128, "Kata sandi baru maksimal 128 karakter"),
+    konfirmasiSandi: z.string().min(1, "Konfirmasi kata sandi wajib diisi"),
+  })
+  .superRefine((data, ctx) => {
+    if (data.kataSandiBaru !== data.konfirmasiSandi) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["konfirmasiSandi"],
+        message: "Konfirmasi kata sandi tidak cocok",
+      });
+    }
+
+    if (
+      data.kataSandiLama &&
+      data.kataSandiBaru &&
+      data.kataSandiBaru === data.kataSandiLama
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["kataSandiBaru"],
+        message: "Kata sandi baru harus berbeda dari kata sandi saat ini",
+      });
+    }
+  });
+
 export type PendidikanFormValues = z.infer<typeof pendidikanFormSchema>;
 export type PengalamanFormValues = z.infer<typeof pengalamanFormSchema>;
 export type ProyekFormValues = z.infer<typeof proyekFormSchema>;
 export type ProfilFormValues = z.infer<typeof profilFormSchema>;
 export type KontakFormValues = z.infer<typeof kontakFormSchema>;
 export type MasukFormValues = z.infer<typeof masukFormSchema>;
+export type GantiSandiFormValues = z.infer<typeof gantiSandiFormSchema>;
 
 const formatGambar = ["image/jpeg", "image/png", "image/webp"];
 const batasGambar = 2 * 1024 * 1024;
